@@ -1,0 +1,86 @@
+# CI del panel: se ejecuta en cada Pull Request hacia dev, qas o prod,
+# y lo reutiliza el workflow de CD antes de publicar la imagen.
+name: CI
+
+on:
+  pull_request:
+    branches: [dev, qas, prod]
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  # En PRs, un push nuevo cancela la corrida anterior del mismo PR
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  promotion:
+    name: Flujo de ramas
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Validar origen del Pull Request
+        env:
+          BASE: ${{ github.base_ref }}
+          HEAD: ${{ github.head_ref }}
+        run: |
+          # dev ← features | qas ← dev | prod ← qas (o hotfix/*)
+          case "$BASE" in
+            qas)
+              [ "$HEAD" = "dev" ] || { echo "::error::A qas solo se integra desde dev (llegó: $HEAD)"; exit 1; } ;;
+            prod)
+              [ "$HEAD" = "qas" ] || [[ "$HEAD" == hotfix/* ]] || { echo "::error::A prod solo se integra desde qas o hotfix/* (llegó: $HEAD)"; exit 1; } ;;
+          esac
+          echo "OK: $HEAD → $BASE"
+
+  quality:
+    name: Calidad (tipos, lint, pruebas)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Instalar dependencias
+        run: npm ci --no-audit --no-fund
+
+      - name: Tipos (tsc)
+        run: npm run typecheck
+
+      - name: Lint (oxlint)
+        run: npm run lint
+
+      - name: Pruebas (Vitest)
+        run: npm run test
+
+      - name: Auditoría de dependencias
+        run: npm audit --omit=dev --audit-level=high
+
+  docker:
+    name: Imagen Docker (build)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Lint del Dockerfile (hadolint)
+        uses: hadolint/hadolint-action@v3.5.0
+        with:
+          dockerfile: Dockerfile
+
+      - uses: docker/setup-buildx-action@v4
+
+      - name: Construir imagen de producción (sin publicar)
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          target: production
+          push: false
+          cache-from: type=gha,scope=admin-web
+          cache-to: type=gha,scope=admin-web,mode=max

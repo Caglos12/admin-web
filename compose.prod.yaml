@@ -1,0 +1,44 @@
+# Entorno PRODUCTIVO del panel (servidor o prueba local de la imagen final)
+#   docker compose -f compose.prod.yaml up -d            # usa la imagen de GHCR
+#   docker compose -f compose.prod.yaml up -d --build    # la construye local
+#
+# Se une a la red del backend (api-core levantado con su compose.prod.yaml) para
+# reenviar /api a su servicio "nginx". Levanta primero el backend.
+
+name: admin-web-prod
+
+services:
+  web:
+    build:
+      context: .
+      target: production
+      args:
+        VITE_APP_NAME: ${VITE_APP_NAME:-API Core}
+    image: ${WEB_IMAGE:-ghcr.io/caglos12/admin-web}:${WEB_TAG:-prod}
+    ports:
+      - "${WEB_PORT:-8081}:8080"
+    environment:
+      API_UPSTREAM: ${API_UPSTREAM:-http://nginx:80}
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 128M
+    networks:
+      - api
+
+networks:
+  api:
+    # Red creada por el compose.prod.yaml de api-core (proyecto "api-core-prod", red "backend")
+    name: ${API_NETWORK:-api-core-prod_backend}
+    external: true

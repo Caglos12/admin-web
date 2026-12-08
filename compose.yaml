@@ -1,0 +1,31 @@
+# Entorno de DESARROLLO del panel
+#   make up      (o: docker compose up -d --build)
+#   http://localhost:${WEB_PORT:-5173}
+#
+# Vite corre dentro del contenedor con recarga en caliente. Las peticiones a /api
+# se reenvían al backend api-core, que corre en tu máquina (o en su propio Docker)
+# en el puerto 8000.
+
+name: admin-web
+
+services:
+  web:
+    build:
+      context: .
+      target: development
+    image: admin-web:dev
+    ports:
+      - "${WEB_PORT:-5173}:5173"
+    environment:
+      # Pisa a VITE_API_PROXY_TARGET del .env: dentro del contenedor "localhost" es el contenedor
+      VITE_API_PROXY_TARGET: ${DOCKER_API_PROXY_TARGET:-http://host.docker.internal:8000}
+    volumes:
+      - ./:/app
+      # node_modules vive en un volumen: no se mezcla con el de tu Mac (binarios distintos)
+      - node_modules:/app/node_modules
+    extra_hosts:
+      - host.docker.internal:host-gateway
+    restart: unless-stopped
+
+volumes:
+  node_modules:

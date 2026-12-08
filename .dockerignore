@@ -1,0 +1,25 @@
+# Control de versiones / IDE
+.git
+.github
+.gitignore
+.idea
+.vscode
+.DS_Store
+
+# Dependencias y artefactos (se generan dentro de la imagen)
+node_modules
+dist
+dist-ssr
+coverage
+*.log
+
+# Entorno: NUNCA dentro de la imagen (Vite leería un .env local al compilar)
+.env
+.env.*
+
+# No hacen falta para construir
+Dockerfile
+.dockerignore
+compose*.yaml
+Makefile
+README.md
